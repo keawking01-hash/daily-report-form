@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>แก้ไขข้อมูลส่งงาน</title>
+<!-- Static edit form for the LINE OA bot, opened as a LIFF sheet over the group chat.
+     The card's button carries the data (x), so the form shows at once; saving posts to the Apps Script web app. -->
+<style>
+body{font-family:sans-serif;margin:0;padding:12px;background:#f4f5f7;color:#111;font-size:16px}
+h2{font-size:17px;margin:2px 0 10px}.c{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:10px}
+label{display:block;font-size:13px;color:#666;margin:6px 0 3px}
+input,textarea{width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #ccc;border-radius:8px}
+textarea{min-height:60px}.row{display:flex;gap:8px}.row>div{flex:1}
+.del{display:flex;align-items:center;gap:6px;font-size:14px;margin-top:8px}.del input{width:auto}
+button{width:100%;padding:13px;font-size:17px;border:0;border-radius:10px;background:#06c755;color:#fff}
+#msg{white-space:pre-wrap;margin-top:10px;color:#c00}.d{color:#888;font-size:13px;font-weight:normal}
+</style>
+</head>
+<body>
+<h2>แก้ไขข้อมูลส่งงาน <span class="d" id="d"></span></h2>
+<div id="form">กำลังโหลด...</div>
+<div id="msg"></div>
+<script src="https://static.line-scdn.net/liff/edge/2/sdk.js"></script>
+<script>
+var LIFF_ID = '2012992266-wNopA8nX';
+var EXEC = 'https://script.google.com/macros/s/AKfycbxK6iPF0Zu040b7DzC9ZdmTgmilWA9uvXeviddAJfY9S5VsfNaGMlx8-ca_fUHaq7C9/exec';
+
+// LIFF may hand the button's query over inside liff.state ("?f=edit&d=...") before liff.init redirects.
+function params() {
+  var p = new URLSearchParams(location.search), st = p.get('liff.state');
+  return st && !p.get('d') ? new URLSearchParams(st.replace(/^[^?]*\?/, '')) : p;
+}
+function unpack(x) {
+  try {
+    var b = atob(x.replace(/-/g, '+').replace(/_/g, '/')), u = new Uint8Array(b.length);
+    for (var i = 0; i < b.length; i++) u[i] = b.charCodeAt(i);
+    return JSON.parse(new TextDecoder().decode(u));
+  } catch (e) { return null; }
+}
+function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return '&#' + c.charCodeAt(0) + ';'; }); }
+function q(i, n) { return document.querySelector('[data-i="' + i + '"] [name=' + n + ']'); }
+
+var P = params(), D = null;
+document.getElementById('d').textContent = P.get('d') || '';
+
+function render(data) {
+  D = data;
+  var h = '<div class=c><label>ทีม</label><input id=team maxlength=60 value="' + esc(D.team) + '"></div>';
+  D.teams.forEach(function (t, i) {
+    var end = String(t.end || ''); if (end.length === 4) end = '0' + end;
+    h += '<div class=c data-i=t' + i + '><label>พื้นที่</label><input name=location maxlength=80 value="' + esc(t.location) + '">' +
+      '<div class=row><div><label>คนงาน (คน)</label><input name=people type=number min=1 max=999 inputmode=numeric value="' + esc(t.people) + '"></div>' +
+      '<div><label>เวลาเลิก</label><input name=end type=time value="' + esc(end) + '"></div></div>' +
+      '<label>งานที่ทำวันนี้</label><textarea name=work maxlength=300 placeholder="เช่น ก่ออิฐชั้น 1 20 ตร.ม.">' + esc(t.work) + '</textarea></div>';
+  });
+  if (D.machines.length) h += '<h2>เครื่องจักร</h2>';
+  D.machines.forEach(function (m, i) {
+    h += '<div class=c data-i=m' + i + '><div class=row><div><label>ประเภท</label><input name=type maxlength=40 value="' + esc(m.type) + '"></div>' +
+      '<div><label>หมายเลข</label><input name=id maxlength=20 value="' + esc(m.id) + '"></div></div>' +
+      '<label class=del><input type=checkbox name=del> ลบเครื่องนี้ออก</label></div>';
+  });
+  document.getElementById('form').innerHTML = h + '<button id=save>บันทึก</button>';
+  document.getElementById('save').onclick = save;
+}
+
+function save() {
+  var b = this, msg = document.getElementById('msg');
+  var x = { d: P.get('d'), u: P.get('u'), t: P.get('t'), team: document.getElementById('team').value,
+    teams: D.teams.map(function (t, i) { return { row: t.row, location: q('t' + i, 'location').value, people: q('t' + i, 'people').value, end: q('t' + i, 'end').value, work: q('t' + i, 'work').value }; }),
+    machines: D.machines.map(function (m, i) { return { name: m.name, type: q('m' + i, 'type').value, id: q('m' + i, 'id').value, del: q('m' + i, 'del').checked }; }) };
+  if (x.teams.some(function (t) { return !(t.people > 0); })) { msg.textContent = 'ใส่จำนวนคนงานก่อน'; return; }
+  b.disabled = true; b.textContent = 'กำลังบันทึก...'; msg.textContent = '';
+  // text/plain keeps it a simple request: no CORS preflight, which Apps Script cannot answer
+  fetch(EXEC + '?f=save', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(x) })
+    .then(function (r) { return r.json(); })
+    .then(function (r) {
+      if (!r.ok) throw new Error(r.error);
+      b.textContent = 'บันทึกแล้ว';
+      if (window.liff && liff.isInClient && liff.isInClient()) liff.closeWindow();
+      else msg.style.color = '#080', msg.textContent = 'บันทึกแล้ว ปิดหน้านี้ แล้วกด ยืนยันข้อมูล ในแชทครับ';
+    })
+    .catch(function (e) { b.disabled = false; b.textContent = 'บันทึก'; msg.textContent = 'บันทึกไม่สำเร็จ: ' + e.message; });
+}
+
+var data = P.get('x') && unpack(P.get('x'));
+if (data) render(data);
+else fetch(EXEC + '?f=data&d=' + encodeURIComponent(P.get('d') || '') + '&u=' + encodeURIComponent(P.get('u') || '') + '&t=' + encodeURIComponent(P.get('t') || ''))
+  .then(function (r) { return r.json(); })
+  .then(function (r) { if (r) render(r); else document.getElementById('form').textContent = 'ลิงก์หมดอายุ กด ส่งงาน ใหม่ในกลุ่มครับ'; })
+  .catch(function () { document.getElementById('form').textContent = 'โหลดไม่สำเร็จ ลองใหม่อีกครั้ง'; });
+if (window.liff) liff.init({ liffId: LIFF_ID }).catch(function () {});
+</script>
+</body>
+</html>
