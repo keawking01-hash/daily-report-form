@@ -7,7 +7,7 @@
 <!-- Static edit form for the LINE OA bot, opened as a LIFF sheet over the group chat.
      The card's button carries the data (x), so the form shows at once; saving posts to the Apps Script web app. -->
 <style>
-body{font-family:sans-serif;margin:0;padding:12px;background:#f4f5f7;color:#111;font-size:16px}
+body{font-family:sans-serif;margin:0 auto;max-width:520px;padding:12px;background:#f4f5f7;color:#111;font-size:16px}
 h2{font-size:17px;margin:2px 0 10px}.c{background:#fff;border-radius:12px;padding:10px 12px;margin-bottom:10px}
 label{display:block;font-size:13px;color:#666;margin:6px 0 3px}
 input,textarea{width:100%;box-sizing:border-box;font-size:16px;padding:8px;border:1px solid #ccc;border-radius:8px}
@@ -16,7 +16,7 @@ textarea{min-height:60px}.row{display:flex;gap:8px}.row>div{flex:1}
 button{width:100%;padding:13px;font-size:17px;border:0;border-radius:10px;background:#06c755;color:#fff}
 .prog{display:block;text-align:center;text-decoration:none;padding:14px;margin-bottom:10px;font-size:17px;border-radius:10px;background:#1565c0;color:#fff}
 .hd{font-weight:bold;font-size:16px;margin:2px 0 4px}.hd b{display:inline-block;min-width:24px;height:24px;line-height:24px;text-align:center;border-radius:12px;background:#111;color:#fff;font-size:14px}
-.pic{margin:6px 0}.pic img{width:100%;border-radius:8px;display:block}
+.pic{margin:6px 0}.pic img{width:100%;max-height:45vh;object-fit:contain;background:#000;border-radius:8px;display:block}
 .crew{border:2px solid #dfe3e8}.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.name{font-size:18px;font-weight:bold}.roll{font-size:13px;color:#555;text-align:right}
 .chk{border-radius:8px;padding:6px 8px;font-size:14px;margin:6px 0;background:#e6f6ec;color:#0a7a3a}.chk.warn{background:#fff3e0;color:#b25e00}
 .hd i{font-style:normal}
