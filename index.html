@@ -21,7 +21,10 @@ button{width:100%;padding:13px;font-size:17px;border:0;border-radius:10px;backgr
 .chk{border-radius:8px;padding:6px 8px;font-size:14px;margin:6px 0;background:#e6f6ec;color:#0a7a3a}.chk.warn{background:#fff3e0;color:#b25e00}
 .hd i{font-style:normal}
 .g{border-top:1px dashed #ccc;margin-top:10px;padding-top:8px}
-.chg{width:auto;padding:6px 12px;font-size:14px;background:#455a64;margin:2px 0 4px}.pk{font-size:13px;color:#1565c0}
+.chg{width:auto;padding:6px 12px;font-size:14px;background:#455a64;margin:2px 4px 4px 0}.chg.add{background:#1565c0}
+.ex{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0}.ex div{position:relative;width:31%}.ex img{width:100%;aspect-ratio:1;object-fit:cover;border-radius:6px;display:block;background:#ccc}
+.ex b{position:absolute;top:2px;right:2px;background:#c00;color:#fff;border-radius:10px;width:20px;height:20px;line-height:20px;text-align:center;font-size:13px}.ex .off{opacity:.3}
+#pm .it.sel{outline:4px solid #06c755}.pk{font-size:13px;color:#1565c0}
 #pm{position:fixed;inset:0;background:rgba(0,0,0,.85);overflow:auto;padding:10px;z-index:9}#pm .gr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
 #pm .it{position:relative;background:#222;border-radius:6px;overflow:hidden;color:#fff;font-size:11px}#pm .it img{width:100%;aspect-ratio:1;object-fit:cover;display:block}#pm .it span{display:block;padding:2px 4px}
 #pm .it.no{opacity:.45}#pm .it.no b{position:absolute;top:4px;left:4px;background:#c00;padding:1px 4px;border-radius:4px}#pm .x{background:#fff;color:#111;margin-bottom:8px}
@@ -59,9 +62,10 @@ document.getElementById('d').textContent = P.get('d') || '';
 function block(t, n, k) {
   var end = String(t.end || ''); if (end.length === 4) end = '0' + end;
   return '<div class=g data-i=t' + n + '><div class=hd><b>' + (n + 1) + '</b> กลุ่ม ' + k + ' เลิก <i></i></div><div class=pic hidden><img alt=""></div>' +
-    '<button type=button class=chg data-n=' + n + '>เปลี่ยนรูป</button> <span class=pk></span>' +
+    '<button type=button class=chg data-n=' + n + '>เปลี่ยนรูป</button><button type=button class="chg add" data-n=' + n + '>เพิ่มรูป</button> <span class=pk></span><div class=ex></div>' +
     '<label>พื้นที่</label><input name=location maxlength=80 value="' + esc(t.location) + '">' +
     '<div class=row><div><label>คนงาน (คน)</label><input name=people type=number min=1 max=999 inputmode=numeric value="' + esc(t.people) + '"></div>' +
+    '<div><label>เวลาเริ่มงาน</label><input name=start type=time value="' + esc(t.start || '08:00') + '"></div>' +
     '<div><label>เวลาเลิก</label><input name=end type=time value="' + esc(end) + '"></div></div>' +
     '<label>งานที่ทำวันนี้</label><textarea name=work maxlength=300 placeholder="เช่น ก่ออิฐชั้น 1 20 ตร.ม.">' + esc(t.work) + '</textarea>' +
     '<label class=del><input type=checkbox name=del> ลบกลุ่มนี้ออก</label></div>';
@@ -93,7 +97,16 @@ function render(data) {
     '<button id=save>บันทึก</button>';
   document.getElementById('save').onclick = save;
   document.getElementById('form').oninput = refresh;
-  [].forEach.call(document.querySelectorAll('.chg'), function (b) { b.onclick = function () { openPicker(+b.dataset.n); }; });
+  [].forEach.call(document.querySelectorAll('.chg'), function (b) { b.onclick = function () { openPicker(+b.dataset.n, b.classList.contains('add')); }; });
+  // photos added earlier with "เพิ่มรูป": ✕ takes one off when saving
+  fetch(api('extras')).then(function (r) { return r.json(); }).then(function (ex) {
+    D.teams.forEach(function (t, i) {
+      ((ex && ex[t.row]) || []).forEach(function (p) {
+        var el = thumb(i, p.k, null, function () { t.drop = t.drop || []; var j = t.drop.indexOf(p.k); if (j < 0) t.drop.push(p.k); else t.drop.splice(j, 1); el.classList.toggle('off'); });
+        fetch(api('thumb', '&k=' + encodeURIComponent(p.k))).then(function (r) { return r.json(); }).then(function (src) { if (src) el.querySelector('img').src = src; }).catch(function () {});
+      });
+    });
+  }).catch(function () {});
   refresh();
   // each block's reference photo, numbered like its heading; the form works without them
   fetch(EXEC + '?f=pics&d=' + encodeURIComponent(P.get('d') || '') + '&u=' + encodeURIComponent(P.get('u') || '') + '&t=' + encodeURIComponent(P.get('t') || ''))
@@ -122,9 +135,19 @@ function refresh() {
 // Chat photo picker: every image in the chat from 08:00 of the day to noon the next day; another day's photo cannot be picked.
 var PICS = null;
 function api(f, extra) { return EXEC + '?f=' + f + '&d=' + encodeURIComponent(P.get('d') || '') + '&u=' + encodeURIComponent(P.get('u') || '') + '&t=' + encodeURIComponent(P.get('t') || '') + (extra || ''); }
-function openPicker(i) {
+// One small picture in a block's added-photos strip, with ✕.
+function thumb(i, k, src, onx) {
+  var el = document.createElement('div');
+  el.innerHTML = '<img alt=""><b>✕</b>';
+  if (src) el.querySelector('img').src = src;
+  el.querySelector('b').onclick = onx;
+  document.querySelector('[data-i="t' + i + '"] .ex').appendChild(el);
+  return el;
+}
+// add: "เพิ่มรูป", tap several photos, then เสร็จ; otherwise "เปลี่ยนรูป", one tap picks the group's main photo.
+function openPicker(i, add) {
   var m = document.createElement('div'); m.id = 'pm';
-  m.innerHTML = '<button type=button class=x>ปิด</button><div class=gr>กำลังโหลดรูปในแชท...</div>';
+  m.innerHTML = '<button type=button class=x>' + (add ? 'เสร็จ (แตะเลือกได้หลายรูป)' : 'ปิด') + '</button><div class=gr>กำลังโหลดรูปในแชท...</div>';
   document.body.appendChild(m);
   m.querySelector('.x').onclick = function () { m.remove(); };
   (PICS ? Promise.resolve(PICS) : fetch(api('chatpics')).then(function (r) { return r.json(); })).then(function (list) {
@@ -145,9 +168,18 @@ function openPicker(i) {
     load(); load(); load();
     items.forEach(function (el) {
       var p = PICS[+el.dataset.j];
-      if (p.ok) el.onclick = function () { choose(i, p); m.remove(); };
+      var t = D.teams[i];
+      if (add && (t.add || []).indexOf(p.k) >= 0) el.classList.add('sel');
+      if (p.ok) el.onclick = add ? function () { toggleAdd(i, p, el); } : function () { choose(i, p); m.remove(); };
     });
   }).catch(function () { m.querySelector('.gr').textContent = 'โหลดรูปไม่สำเร็จ'; });
+}
+function toggleAdd(i, p, el) {
+  var t = D.teams[i]; t.add = t.add || [];
+  var j = t.add.indexOf(p.k);
+  if (j >= 0) { t.add.splice(j, 1); el.classList.remove('sel'); if (p.el) p.el.remove(); return; }
+  t.add.push(p.k); el.classList.add('sel');
+  p.el = thumb(i, p.k, p.src, function () { toggleAdd(i, p, el); });
 }
 function choose(i, p) {
   D.teams[i].pic = p.k;
@@ -162,7 +194,7 @@ function save() {
   var b = this, msg = document.getElementById('msg');
   var te = document.getElementById('team'); // only with one crew
   var x = { d: P.get('d'), u: P.get('u'), t: P.get('t'), team: te ? te.value : '',
-    teams: D.teams.map(function (t, i) { return { row: t.row, location: q('t' + i, 'location').value, people: q('t' + i, 'people').value, end: q('t' + i, 'end').value, work: q('t' + i, 'work').value, del: q('t' + i, 'del').checked, pic: t.pic || '' }; }),
+    teams: D.teams.map(function (t, i) { return { row: t.row, location: q('t' + i, 'location').value, people: q('t' + i, 'people').value, start: q('t' + i, 'start').value, end: q('t' + i, 'end').value, work: q('t' + i, 'work').value, del: q('t' + i, 'del').checked, pic: t.pic || '', add: t.add || [], drop: t.drop || [] }; }),
     machines: D.machines.map(function (m, i) { return { name: m.name, type: q('m' + i, 'type').value, id: q('m' + i, 'id').value, del: q('m' + i, 'del').checked }; }) };
   if (x.teams.some(function (t) { return !t.del && !t.pic && !(t.people > 0); })) { msg.textContent = 'ใส่จำนวนคนงานก่อน'; return; }
   b.disabled = true; b.textContent = 'กำลังบันทึก...'; msg.textContent = '';
