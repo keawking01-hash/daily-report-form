@@ -128,7 +128,7 @@ function save() {
       if (!r.ok) throw new Error(r.error);
       b.textContent = 'บันทึกแล้ว';
       if (window.liff && liff.isInClient && liff.isInClient()) liff.closeWindow();
-      else msg.style.color = '#080', msg.textContent = 'บันทึกแล้ว ปิดหน้านี้ แล้วกด ยืนยันข้อมูล ในแชทครับ';
+      else msg.style.color = '#080', msg.textContent = 'บันทึกและยืนยันแล้ว ส่งรายงานเข้าแชทส่วนตัวแล้วครับ';
     })
     .catch(function (e) { b.disabled = false; b.textContent = 'บันทึก'; msg.textContent = 'บันทึกไม่สำเร็จ: ' + e.message; });
 }
