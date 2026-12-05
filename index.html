@@ -14,6 +14,13 @@ input,textarea{width:100%;box-sizing:border-box;font-size:16px;padding:8px;borde
 textarea{min-height:60px}.row{display:flex;gap:8px}.row>div{flex:1}
 .del{display:flex;align-items:center;gap:6px;font-size:14px;margin-top:8px}.del input{width:auto}
 button{width:100%;padding:13px;font-size:17px;border:0;border-radius:10px;background:#06c755;color:#fff}
+.prog{display:block;text-align:center;text-decoration:none;padding:14px;margin-bottom:10px;font-size:17px;border-radius:10px;background:#1565c0;color:#fff}
+.hd{font-weight:bold;font-size:16px;margin:2px 0 4px}.hd b{display:inline-block;min-width:24px;height:24px;line-height:24px;text-align:center;border-radius:12px;background:#111;color:#fff;font-size:14px}
+.pic{margin:6px 0}.pic img{width:100%;border-radius:8px;display:block}
+.crew{border:2px solid #dfe3e8}.top{display:flex;justify-content:space-between;align-items:baseline;gap:8px}.name{font-size:18px;font-weight:bold}.roll{font-size:13px;color:#555;text-align:right}
+.chk{border-radius:8px;padding:6px 8px;font-size:14px;margin:6px 0;background:#e6f6ec;color:#0a7a3a}.chk.warn{background:#fff3e0;color:#b25e00}
+.hd i{font-style:normal}
+.g{border-top:1px dashed #ccc;margin-top:10px;padding-top:8px}
 #msg{white-space:pre-wrap;margin-top:10px;color:#c00}.d{color:#888;font-size:13px;font-weight:normal}
 </style>
 </head>
@@ -44,15 +51,31 @@ function q(i, n) { return document.querySelector('[data-i="' + i + '"] [name=' +
 var P = params(), D = null;
 document.getElementById('d').textContent = P.get('d') || '';
 
+// One finishing group: number (n, across the page), its place in the crew (k), photo, fields.
+function block(t, n, k) {
+  var end = String(t.end || ''); if (end.length === 4) end = '0' + end;
+  return '<div class=g data-i=t' + n + '><div class=hd><b>' + (n + 1) + '</b> กลุ่ม ' + k + ' เลิก <i></i></div><div class=pic hidden><img alt=""></div>' +
+    '<label>พื้นที่</label><input name=location maxlength=80 value="' + esc(t.location) + '">' +
+    '<div class=row><div><label>คนงาน (คน)</label><input name=people type=number min=1 max=999 inputmode=numeric value="' + esc(t.people) + '"></div>' +
+    '<div><label>เวลาเลิก</label><input name=end type=time value="' + esc(end) + '"></div></div>' +
+    '<label>งานที่ทำวันนี้</label><textarea name=work maxlength=300 placeholder="เช่น ก่ออิฐชั้น 1 20 ตร.ม.">' + esc(t.work) + '</textarea>' +
+    '<label class=del><input type=checkbox name=del> ลบกลุ่มนี้ออก</label></div>';
+}
+
+// One box per crew (morning count + live check), one block per finishing group ("ส่งงาน") inside it.
 function render(data) {
   D = data;
-  var h = '<div class=c><label>ทีม</label><input id=team maxlength=60 value="' + esc(D.team) + '"></div>';
-  D.teams.forEach(function (t, i) {
-    var end = String(t.end || ''); if (end.length === 4) end = '0' + end;
-    h += '<div class=c data-i=t' + i + '><label>พื้นที่</label><input name=location maxlength=80 value="' + esc(t.location) + '">' +
-      '<div class=row><div><label>คนงาน (คน)</label><input name=people type=number min=1 max=999 inputmode=numeric value="' + esc(t.people) + '"></div>' +
-      '<div><label>เวลาเลิก</label><input name=end type=time value="' + esc(end) + '"></div></div>' +
-      '<label>งานที่ทำวันนี้</label><textarea name=work maxlength=300 placeholder="เช่น ก่ออิฐชั้น 1 20 ตร.ม.">' + esc(t.work) + '</textarea></div>';
+  var crews = D.crews && D.crews.length ? D.crews : [{ team: D.team }]; // data from before crews: one box
+  var h = crews.length > 1 ? '' : '<div class=c><label>ทีม</label><input id=team maxlength=60 value="' + esc(D.team) + '"></div>';
+  crews.forEach(function (c, ci) {
+    h += '<div class="c crew" data-c=' + ci + '><div class=top><span class=name>' + esc(c.team || 'ทีม') + '</span>' +
+      (c.roll ? '<span class=roll>ยอดเช้า ' + c.roll + ' คน (' + esc(c.at) + ' ' + esc(c.by) + ')</span>' : '') + '</div>' + (c.roll ? '<div class=chk></div>' : '');
+    var k = 0;
+    D.teams.forEach(function (t, i) {
+      if (crews.length > 1 && t.team !== c.team) return;
+      h += block(t, i, ++k);
+    });
+    h += '</div>';
   });
   if (D.machines.length) h += '<h2>เครื่องจักร</h2>';
   D.machines.forEach(function (m, i) {
@@ -60,16 +83,43 @@ function render(data) {
       '<div><label>หมายเลข</label><input name=id maxlength=20 value="' + esc(m.id) + '"></div></div>' +
       '<label class=del><input type=checkbox name=del> ลบเครื่องนี้ออก</label></div>';
   });
-  document.getElementById('form').innerHTML = h + '<button id=save>บันทึก</button>';
+  document.getElementById('form').innerHTML = h +
+    '<a class=prog href="https://liff.line.me/2012992266-mPkYlKgR">กดเพิ่มรายละเอียดความก้าวหน้า</a>' + // G5 3D progress page (feeds the progress workbook)
+    '<button id=save>บันทึก</button>';
   document.getElementById('save').onclick = save;
+  document.getElementById('form').oninput = refresh;
+  refresh();
+  // each block's reference photo, numbered like its heading; the form works without them
+  fetch(EXEC + '?f=pics&d=' + encodeURIComponent(P.get('d') || '') + '&u=' + encodeURIComponent(P.get('u') || '') + '&t=' + encodeURIComponent(P.get('t') || ''))
+    .then(function (r) { return r.json(); })
+    .then(function (pics) {
+      D.teams.forEach(function (t, i) {
+        var box = document.querySelector('[data-i="t' + i + '"] .pic');
+        if (pics && pics[t.row] && box) { box.querySelector('img').src = pics[t.row]; box.hidden = false; }
+      });
+    }).catch(function () {});
+}
+
+// Headings follow the finish time; each crew's bar adds up its groups (ticked ones left out) against the morning count.
+function refresh() {
+  D.teams.forEach(function (t, i) { document.querySelector('[data-i="t' + i + '"] .hd i').textContent = q('t' + i, 'end').value || '-'; });
+  (D.crews || []).forEach(function (c, ci) {
+    var bar = document.querySelector('[data-c="' + ci + '"] .chk'), n = 0, g = 0;
+    if (!bar) return;
+    D.teams.forEach(function (t, i) { if ((D.crews.length < 2 || t.team === c.team) && !q('t' + i, 'del').checked) { n += +q('t' + i, 'people').value || 0; g++; } });
+    bar.className = n === c.roll ? 'chk' : 'chk warn';
+    bar.textContent = n === c.roll ? '✓ เลิกงานครบ ' + n + '/' + c.roll + ' คน (' + g + ' กลุ่ม)'
+      : '⚠ เลิกงานแล้ว ' + n + '/' + c.roll + ' คน · ' + (n < c.roll ? 'ยังไม่ส่งงาน ' + (c.roll - n) : 'เกินยอดเช้า ' + (n - c.roll)) + ' คน';
+  });
 }
 
 function save() {
   var b = this, msg = document.getElementById('msg');
-  var x = { d: P.get('d'), u: P.get('u'), t: P.get('t'), team: document.getElementById('team').value,
-    teams: D.teams.map(function (t, i) { return { row: t.row, location: q('t' + i, 'location').value, people: q('t' + i, 'people').value, end: q('t' + i, 'end').value, work: q('t' + i, 'work').value }; }),
+  var te = document.getElementById('team'); // only with one crew
+  var x = { d: P.get('d'), u: P.get('u'), t: P.get('t'), team: te ? te.value : '',
+    teams: D.teams.map(function (t, i) { return { row: t.row, location: q('t' + i, 'location').value, people: q('t' + i, 'people').value, end: q('t' + i, 'end').value, work: q('t' + i, 'work').value, del: q('t' + i, 'del').checked }; }),
     machines: D.machines.map(function (m, i) { return { name: m.name, type: q('m' + i, 'type').value, id: q('m' + i, 'id').value, del: q('m' + i, 'del').checked }; }) };
-  if (x.teams.some(function (t) { return !(t.people > 0); })) { msg.textContent = 'ใส่จำนวนคนงานก่อน'; return; }
+  if (x.teams.some(function (t) { return !t.del && !(t.people > 0); })) { msg.textContent = 'ใส่จำนวนคนงานก่อน'; return; }
   b.disabled = true; b.textContent = 'กำลังบันทึก...'; msg.textContent = '';
   // text/plain keeps it a simple request: no CORS preflight, which Apps Script cannot answer
   fetch(EXEC + '?f=save', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(x) })
