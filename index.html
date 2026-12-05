@@ -84,7 +84,7 @@ function render(data) {
       '<label class=del><input type=checkbox name=del> ลบเครื่องนี้ออก</label></div>';
   });
   document.getElementById('form').innerHTML = h +
-    '<a class=prog href="https://liff.line.me/2012992266-mPkYlKgR">กดเพิ่มรายละเอียดความก้าวหน้า</a>' + // G5 3D progress page (feeds the progress workbook)
+    '<a class=prog href="https://liff.line.me/2012992266-mPkYlKgR?back=' + encodeURIComponent('https://liff.line.me/' + LIFF_ID + '?' + params()) + '">กดเพิ่มรายละเอียดความก้าวหน้า</a>' + // G5 3D progress page (feeds the progress workbook)
     '<button id=save>บันทึก</button>';
   document.getElementById('save').onclick = save;
   document.getElementById('form').oninput = refresh;
