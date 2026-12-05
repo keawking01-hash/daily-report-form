@@ -21,6 +21,10 @@ button{width:100%;padding:13px;font-size:17px;border:0;border-radius:10px;backgr
 .chk{border-radius:8px;padding:6px 8px;font-size:14px;margin:6px 0;background:#e6f6ec;color:#0a7a3a}.chk.warn{background:#fff3e0;color:#b25e00}
 .hd i{font-style:normal}
 .g{border-top:1px dashed #ccc;margin-top:10px;padding-top:8px}
+.chg{width:auto;padding:6px 12px;font-size:14px;background:#455a64;margin:2px 0 4px}.pk{font-size:13px;color:#1565c0}
+#pm{position:fixed;inset:0;background:rgba(0,0,0,.85);overflow:auto;padding:10px;z-index:9}#pm .gr{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}
+#pm .it{position:relative;background:#222;border-radius:6px;overflow:hidden;color:#fff;font-size:11px}#pm .it img{width:100%;aspect-ratio:1;object-fit:cover;display:block}#pm .it span{display:block;padding:2px 4px}
+#pm .it.no{opacity:.45}#pm .it.no b{position:absolute;top:4px;left:4px;background:#c00;padding:1px 4px;border-radius:4px}#pm .x{background:#fff;color:#111;margin-bottom:8px}
 #msg{white-space:pre-wrap;margin-top:10px;color:#c00}.d{color:#888;font-size:13px;font-weight:normal}
 </style>
 </head>
@@ -55,6 +59,7 @@ document.getElementById('d').textContent = P.get('d') || '';
 function block(t, n, k) {
   var end = String(t.end || ''); if (end.length === 4) end = '0' + end;
   return '<div class=g data-i=t' + n + '><div class=hd><b>' + (n + 1) + '</b> กลุ่ม ' + k + ' เลิก <i></i></div><div class=pic hidden><img alt=""></div>' +
+    '<button type=button class=chg data-n=' + n + '>เปลี่ยนรูป</button> <span class=pk></span>' +
     '<label>พื้นที่</label><input name=location maxlength=80 value="' + esc(t.location) + '">' +
     '<div class=row><div><label>คนงาน (คน)</label><input name=people type=number min=1 max=999 inputmode=numeric value="' + esc(t.people) + '"></div>' +
     '<div><label>เวลาเลิก</label><input name=end type=time value="' + esc(end) + '"></div></div>' +
@@ -88,6 +93,7 @@ function render(data) {
     '<button id=save>บันทึก</button>';
   document.getElementById('save').onclick = save;
   document.getElementById('form').oninput = refresh;
+  [].forEach.call(document.querySelectorAll('.chg'), function (b) { b.onclick = function () { openPicker(+b.dataset.n); }; });
   refresh();
   // each block's reference photo, numbered like its heading; the form works without them
   fetch(EXEC + '?f=pics&d=' + encodeURIComponent(P.get('d') || '') + '&u=' + encodeURIComponent(P.get('u') || '') + '&t=' + encodeURIComponent(P.get('t') || ''))
@@ -95,7 +101,7 @@ function render(data) {
     .then(function (pics) {
       D.teams.forEach(function (t, i) {
         var box = document.querySelector('[data-i="t' + i + '"] .pic');
-        if (pics && pics[t.row] && box) { box.querySelector('img').src = pics[t.row]; box.hidden = false; }
+        if (pics && pics[t.row] && box && !t.pic) { box.querySelector('img').src = pics[t.row]; box.hidden = false; }
       });
     }).catch(function () {});
 }
@@ -113,13 +119,52 @@ function refresh() {
   });
 }
 
+// Chat photo picker: every image in the chat from 08:00 of the day to noon the next day; another day's photo cannot be picked.
+var PICS = null;
+function api(f, extra) { return EXEC + '?f=' + f + '&d=' + encodeURIComponent(P.get('d') || '') + '&u=' + encodeURIComponent(P.get('u') || '') + '&t=' + encodeURIComponent(P.get('t') || '') + (extra || ''); }
+function openPicker(i) {
+  var m = document.createElement('div'); m.id = 'pm';
+  m.innerHTML = '<button type=button class=x>ปิด</button><div class=gr>กำลังโหลดรูปในแชท...</div>';
+  document.body.appendChild(m);
+  m.querySelector('.x').onclick = function () { m.remove(); };
+  (PICS ? Promise.resolve(PICS) : fetch(api('chatpics')).then(function (r) { return r.json(); })).then(function (list) {
+    PICS = list || [];
+    var gr = m.querySelector('.gr');
+    if (!PICS.length) { gr.textContent = 'ไม่พบรูปในแชทช่วงนี้'; gr.style.color = '#fff'; return; }
+    gr.innerHTML = PICS.map(function (p, j) {
+      return '<div class="it' + (p.ok ? '' : ' no') + '" data-j=' + j + '><img alt="">' + (p.ok ? '' : '<b>✕ ' + esc(p.stamp || '') + ' ' + esc(p.sd || '') + '</b>') +
+        '<span>' + esc(p.at) + ' ' + esc(p.name || '') + '</span></div>';
+    }).join('');
+    var items = [].slice.call(gr.children), next = 0;
+    function load() { // 3 at a time: each thumbnail is one Apps Script call
+      var el = items[next++]; if (!el || !m.isConnected) return;
+      var p = PICS[+el.dataset.j];
+      (p.src ? Promise.resolve(p.src) : fetch(api('thumb', '&k=' + encodeURIComponent(p.k))).then(function (r) { return r.json(); }))
+        .then(function (src) { if (src) { p.src = src; el.querySelector('img').src = src; } }).catch(function () {}).then(load);
+    }
+    load(); load(); load();
+    items.forEach(function (el) {
+      var p = PICS[+el.dataset.j];
+      if (p.ok) el.onclick = function () { choose(i, p); m.remove(); };
+    });
+  }).catch(function () { m.querySelector('.gr').textContent = 'โหลดรูปไม่สำเร็จ'; });
+}
+function choose(i, p) {
+  D.teams[i].pic = p.k;
+  var g = document.querySelector('[data-i="t' + i + '"]'), box = g.querySelector('.pic');
+  (p.src ? Promise.resolve(p.src) : fetch(api('thumb', '&k=' + encodeURIComponent(p.k))).then(function (r) { return r.json(); }))
+    .then(function (src) { if (src && D.teams[i].pic === p.k) { box.querySelector('img').src = src; box.hidden = false; } }).catch(function () {});
+  g.querySelector('.pk').textContent = 'บอทจะอ่านเวลาเลิกและจำนวนคนจากรูปนี้ (' + p.at + ')';
+  q('t' + i, 'people').disabled = q('t' + i, 'end').disabled = true;
+}
+
 function save() {
   var b = this, msg = document.getElementById('msg');
   var te = document.getElementById('team'); // only with one crew
   var x = { d: P.get('d'), u: P.get('u'), t: P.get('t'), team: te ? te.value : '',
-    teams: D.teams.map(function (t, i) { return { row: t.row, location: q('t' + i, 'location').value, people: q('t' + i, 'people').value, end: q('t' + i, 'end').value, work: q('t' + i, 'work').value, del: q('t' + i, 'del').checked }; }),
+    teams: D.teams.map(function (t, i) { return { row: t.row, location: q('t' + i, 'location').value, people: q('t' + i, 'people').value, end: q('t' + i, 'end').value, work: q('t' + i, 'work').value, del: q('t' + i, 'del').checked, pic: t.pic || '' }; }),
     machines: D.machines.map(function (m, i) { return { name: m.name, type: q('m' + i, 'type').value, id: q('m' + i, 'id').value, del: q('m' + i, 'del').checked }; }) };
-  if (x.teams.some(function (t) { return !t.del && !(t.people > 0); })) { msg.textContent = 'ใส่จำนวนคนงานก่อน'; return; }
+  if (x.teams.some(function (t) { return !t.del && !t.pic && !(t.people > 0); })) { msg.textContent = 'ใส่จำนวนคนงานก่อน'; return; }
   b.disabled = true; b.textContent = 'กำลังบันทึก...'; msg.textContent = '';
   // text/plain keeps it a simple request: no CORS preflight, which Apps Script cannot answer
   fetch(EXEC + '?f=save', { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: JSON.stringify(x) })
