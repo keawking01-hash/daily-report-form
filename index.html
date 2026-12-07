@@ -96,8 +96,10 @@ function render(data) {
     '<a class=prog href="https://liff.line.me/2012992266-mPkYlKgR?back=' + encodeURIComponent('https://liff.line.me/' + LIFF_ID + '?' + params()) + '">กดเพิ่มรายละเอียดความก้าวหน้า</a>' + // G5 3D progress page (feeds the progress workbook)
     '<button id=save>บันทึก</button>';
   document.getElementById('save').onclick = save;
-  document.getElementById('form').oninput = refresh;
-  [].forEach.call(document.querySelectorAll('.chg'), function (b) { b.onclick = function () { openPicker(+b.dataset.n, b.classList.contains('add')); }; });
+  document.getElementById('form').oninput = function () { refresh(); keep(); };
+  document.getElementById('form').onchange = keep;
+  restore();
+  [].forEach.call(document.querySelectorAll('.chg[data-n]'), function (b) { b.onclick = function () { openPicker(+b.dataset.n, b.classList.contains('add')); }; });
   // photos added earlier with "เพิ่มรูป": ✕ takes one off when saving
   fetch(api('extras')).then(function (r) { return r.json(); }).then(function (ex) {
     D.teams.forEach(function (t, i) {
@@ -130,6 +132,30 @@ function refresh() {
     bar.textContent = n === c.roll ? '✓ เลิกงานครบ ' + n + '/' + c.roll + ' คน (' + g + ' กลุ่ม)'
       : '⚠ เลิกงานแล้ว ' + n + '/' + c.roll + ' คน · ' + (n < c.roll ? 'ยังไม่ส่งงาน ' + (c.roll - n) : 'เกินยอดเช้า ' + (n - c.roll)) + ' คน';
   });
+}
+
+// Unsaved edits stay on this phone per day and sender, so leaving the form or a dropped connection loses nothing.
+// shortcut: typed fields only, photo picks are not kept; add them if the crews ask.
+var KEY = 'drf:' + (P.get('d') || '') + ':' + (P.get('u') || '');
+function fields() { return [].slice.call(document.querySelectorAll('#form input, #form textarea')); }
+function fkey(e) { var b = e.closest('[data-i]'); return (b ? b.dataset.i + '.' : '') + (e.name || e.id); }
+function shape() { return D.teams.map(function (t) { return t.row; }).join(',') + '|' + D.machines.length; }
+function keep() {
+  var f = {};
+  fields().forEach(function (e) { f[fkey(e)] = e.type === 'checkbox' ? e.checked : e.value; });
+  try { localStorage.setItem(KEY, JSON.stringify({ shape: shape(), f: f, at: Date.now() })); } catch (e) {}
+}
+function restore() {
+  var s = null;
+  try { s = JSON.parse(localStorage.getItem(KEY)); } catch (e) {}
+  if (!s || s.shape !== shape() || Date.now() - s.at > 2 * 864e5) return; // other groups now, or an old draft
+  fields().forEach(function (e) { var v = s.f[fkey(e)]; if (v == null) return; if (e.type === 'checkbox') e.checked = v; else e.value = v; });
+  var n = document.createElement('div');
+  n.className = 'chk';
+  n.innerHTML = 'คืนค่าที่แก้ไว้ล่าสุดแล้ว (' + new Date(s.at).toTimeString().slice(0, 5) + ') <button type=button class=chg>ใช้ค่าเดิมจากระบบ</button>';
+  n.querySelector('button').onclick = function () { localStorage.removeItem(KEY); location.reload(); };
+  document.getElementById('form').prepend(n);
+  refresh();
 }
 
 // Chat photo picker: every image in the chat from 08:00 of the day to noon the next day; another day's photo cannot be picked.
@@ -204,6 +230,7 @@ function save() {
     .then(function (r) {
       if (!r.ok) throw new Error(r.error);
       b.textContent = 'บันทึกแล้ว';
+      try { localStorage.removeItem(KEY); } catch (e) {}
       if (window.liff && liff.isInClient && liff.isInClient()) liff.closeWindow();
       else msg.style.color = '#080', msg.textContent = 'บันทึกและยืนยันแล้ว ส่งรายงานเข้าแชทส่วนตัวแล้วครับ';
     })
